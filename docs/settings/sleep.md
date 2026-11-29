@@ -35,6 +35,7 @@ Open **Screen > Sleep & Schedule > Cover Art Screen Saver** on your [device setu
 | **Show After** | Choose how long to wait after the last touch before showing artwork. |
 | **Show Track Details For** | Set the detail timeout on 4-inch square panels, including Never and Always. |
 | **Persistent Play/Pause Control** | Show or hide the playback button on 4-inch square panels. Larger panels show it whenever playback control is allowed by PIN protection. |
+| **Show Track Controls** | Show Previous, Pause and Next in a pill while the media player is playing. Off by default. When paused, the round Resume button is available wherever the round playback control is enabled. Track skipping requires an unlocked screen. |
 
 With Keep Screen Awake off, Timer or Sensor screensaver mode can still show eligible artwork when sleep activates. With Screensaver Disabled, artwork uses Show After. A time-based [Night Schedule](/settings/sleep#night-schedule) takes priority during night hours.
 
@@ -170,7 +171,7 @@ Turning **Display Backlight** off directly during a temporary night wake ends th
 
 Under **Diagnostic** on the panel’s Home Assistant device page, **Screen: Display Source** shows which rule is controlling the display. For example, `manual_sleep` means the display is sleeping on request, `screen_schedule` means the night schedule is in charge, and `idle_timer` means the screensaver timer has taken over. It can also show a temporary display takeover, such as `critical` for a critical alert.
 
-If the new controls are missing after a firmware update, reload the panel’s ESPHome integration entry in Home Assistant.
+After a firmware update, the panel can request a one-time reload of its ESPHome integration entry if [Home Assistant actions](/getting-started/home-assistant-actions) are enabled. If the new controls are still missing, reload the panel’s ESPHome entry in Home Assistant.
 
 ## PIN Protection {#pin-protection-after-wake}
 

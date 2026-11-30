@@ -3374,28 +3374,12 @@ export const CARD_CONTRACT_CARDS: Readonly<Record<string, CardTypeSpec>> = {
         "applicability": [
           {
             "source": "field",
-            "name": "precision",
-            "operator": "in",
-            "value": [
-              "icon",
-              "time"
-            ],
-            "negate": true
-          },
-          {
-            "source": "field",
             "name": "sensor",
             "operator": "equals",
             "value": "local",
             "negate": true
           }
-        ],
-        "supportedWhen": {
-          "precisionNot": [
-            "icon",
-            "time"
-          ]
-        }
+        ]
       },
       {
         "name": "state_labels",
@@ -3640,7 +3624,7 @@ export const CARD_CONTRACT_CARDS: Readonly<Record<string, CardTypeSpec>> = {
   },
   "subpage": {
     "label": "Subpage",
-    "allowInSubpage": false,
+    "allowInSubpage": true,
     "domains": [],
     "options": [
       {
@@ -4944,7 +4928,7 @@ export const CARD_RUNTIME_SPECS: Readonly<Record<string, CardRuntimeSpec>> = {
       "numericControl": false,
       "modal": false,
       "runtimeAllocation": true,
-      "subpage": false
+      "subpage": true
     }
   },
   "timezone": {

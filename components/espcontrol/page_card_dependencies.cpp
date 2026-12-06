@@ -104,12 +104,12 @@ class CardEmitter {
         return pair(state) && (colors.entity == state || pair(colors.entity));
       }
       case Driver::ALARM:
-        return pair(config.entity) && attributes(config.entity, {"arm_mode", "delay"}) &&
+        return pair(config.entity) && attributes(config.entity, {"arm_mode", "delay", "code_arm_required", "code_format"}) &&
                (normalize_alarm_label_display(cfg_option_value(config.options, "label_display")) ==
                     "status" ||
                 friendly(config, config.entity));
       case Driver::ALARM_ACTION:
-        return pair(config.entity) && attributes(config.entity,{"arm_mode","delay"});
+        return pair(config.entity) && attributes(config.entity, {"arm_mode", "delay", "code_arm_required", "code_format"});
       case Driver::DATE_TIME:
         return context.runtime.type != Type::CALENDAR || pair(config.entity.empty() ? "sensor.date" : config.entity);
       case Driver::CLIMATE:
@@ -211,10 +211,15 @@ class CardEmitter {
       case Driver::SUBPAGE:
         if (!config.sensor.empty() && config.sensor != "indicator")
           return pair(config.sensor) && (config.precision == "text" || friendly(config,config.sensor));
-        if (config.sensor == "indicator" && !config.entity.empty())
-          return friendly(config,config.entity) && pair(config.entity) &&
-              (normalize_subpage_kind(cfg_option_value(config.options,"subpage_kind")) != "climate" ||
-               pair(config.entity,"hvac_action"));
+        if (config.sensor == "indicator" && !config.entity.empty()) {
+          const auto kind = cfg_option_value(config.options, "subpage_kind");
+          if (!friendly(config, config.entity) || !pair(config.entity)) return false;
+          if (kind == "climate") return pair(config.entity, "hvac_action");
+          if (kind == "cover" && config.precision == "position" && starts(config.entity, "cover."))
+            return pair(config.entity, "current_position");
+          if (kind == "image" && (starts(config.entity, "camera.") || starts(config.entity, "image.")))
+            return attributes(config.entity, {"entity_picture", "access_token"});
+        }
         return true;
       case Driver::MEDIA_PLAY_PAUSE:
         return pair(config.entity);
@@ -229,6 +234,7 @@ class CardEmitter {
       case Driver::MEDIA_NOW_PLAYING:
         if (cfg_option_token_present(config.options, MEDIA_COVER_ART_OPTION)) return cover_art(config);
         return content(config.entity) && pair(config.entity,"source") && metadata(config.entity) &&
+            pair(config.entity, "friendly_name") &&
             (config.precision != "progress" || (pair(config.entity) && progress(config.entity))) &&
             ((config.precision != "play_pause" && !(in_subpage && aggregate_parent)) || pair(config.entity));
       case Driver::MEDIA_COVER_ART:

@@ -498,6 +498,7 @@ export function createWebStyles(dragAnimation: boolean): string {
         ".sp-save-btn:hover{background:var(--accent-hover)}" +
         ".sp-edit-subpage-btn{background:var(--accent);color:#fff}" +
         ".sp-edit-subpage-btn:hover{background:var(--accent-hover)}" +
+        ".sp-settings-modal .sp-btn-row--save .sp-action-btn{position:relative;z-index:61}" +
         ".sp-btn-row--save{margin-top:24px;justify-content:flex-end}" +
         ".sp-settings-modal:has(.sp-entity-dropdown.sp-open) .sp-btn-row--save{position:sticky;bottom:0;" +
         "z-index:61;background:var(--bg);padding-block:6px}" +
@@ -694,7 +695,9 @@ export function createWebStyles(dragAnimation: boolean): string {
         ".sp-banner.sp-success{display:block;background:rgba(16,185,129,.16);color:#3dd68c;border-bottom:1px solid rgba(16,185,129,.25)}" +
         ".sp-banner.sp-warning{display:block;background:rgba(234,179,8,.16);color:#f9b44e;border-bottom:1px solid rgba(234,179,8,.25)}" +
         ".sp-local-picker-fallback .sp-banner{margin-bottom:28px}" +
-        ".sp-backup-btns{display:flex;gap:8px}" +
+        ".sp-backup-btns{display:flex;flex-wrap:wrap;gap:8px}" +
+        ".room-layout-review fieldset{margin-block:12px}.room-layout-review fieldset label{display:block;overflow-wrap:anywhere;margin-block:6px}.room-layout-review select{max-width:100%;margin-inline-end:8px}.room-layout-review [hidden]{display:none!important}" +
+        ".layout-copy-review{max-width:min(40rem,90vw);max-height:85vh;overflow:auto}.layout-copy-review button{margin-inline-end:8px}" +
         ".sp-backup-btn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;" +
         "padding:10px 16px;border:1px solid var(--border);border-radius:var(--action-r);font-size:.8rem;font-weight:500;" +
         "cursor:pointer;font-family:inherit;transition:all .25s;background:var(--surface2);" +

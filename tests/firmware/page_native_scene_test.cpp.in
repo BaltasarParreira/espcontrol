@@ -8,6 +8,7 @@
 #include "theme_palette.h"
 #include "button_grid_modal_layout.h"
 #include "lvgl.h"
+#include "clock_screen_cover.h"
 #include "application_scene_runtime.h"
 #include "page_scene_selection.h"
 #include "page_counted_arena.h"
@@ -244,6 +245,7 @@ class PageNativeModalBank : public PageRuntimeResources {
 // @production-device-styles
 struct BtnSlot {
   lv_obj_t *btn,*icon_lbl,*text_lbl,*sensor_container,*sensor_lbl,*unit_lbl;
+  lv_obj_t *subpage_lbl{nullptr};
 };
 // @production-widget-bank
 using namespace espcontrol;
@@ -258,6 +260,13 @@ struct Arena : PageArenaAllocator {
 struct Styles : PageNativeSceneStyles {
   mutable PageId page{NO_PAGE}; mutable CardId card{NO_CARD};
   const char* icon(std::string_view name,std::string_view) const override {
+    if (name == "Alarm") return "Alarm";
+    if (name == "Shield Home") return "Shield Home";
+    if (name == "Shield Lock") return "Shield Lock";
+    if (name == "Weather Night") return "Weather Night";
+    if (name == "Airplane") return "Airplane";
+    if (name == "Shield Off") return "Shield Off";
+    if (name == "Alarm Light") return "Alarm Light";
     if (name == "Travel") return "T";
     if (name == "Connecting Airports") return "A";
     if (name == "Airplane Mode Inactive") return "E";
@@ -368,7 +377,7 @@ struct ProfileHarness {
   using Scene=PageNativeScene<slots,image_slots>;
   alignas(Scene) std::array<uint8_t,sizeof(Scene)> memory{};
   Scene* scene{nullptr};
-  explicit ProfileHarness(bool elastic_state=false, bool production_budget=false, PageCardTranslate translate=nullptr, bool nested=false) {
+  explicit ProfileHarness(bool elastic_state=false, bool production_budget=false, PageCardTranslate translate=nullptr, bool nested=false, bool chevrons=false) {
     static_assert(image_slots<=6);
     if(nested)scene_limits.max_navigation_depth=2;
     columns.fill(LV_GRID_FR(1));columns.back()=LV_GRID_TEMPLATE_LAST;
@@ -390,6 +399,10 @@ struct ProfileHarness {
         lv_obj_set_style_pad_all(w.sensor_container, 0, LV_PART_MAIN);
       }
       source[i]={w.button,w.icon,w.label,w.sensor_container,w.value,w.unit};
+      if (chevrons) {
+        source[i].subpage_lbl = lv_label_create(w.button);
+        lv_label_set_text_static(source[i].subpage_lbl, ">");
+      }
     }
     bank.emplace(source);widgets=bank->widgets;
     theme.sensor_font=theme.large_sensor_font=theme.media_title_font=theme.icon_font=theme.label_font=
@@ -719,6 +732,76 @@ void navigation_and_state() {
   assert(h.scene->request_settings(epoch));
   PageNativeModalBank::instance->runtime().dismiss(); h.scene->loop();
 }
+void clock_covers_dashboard_until_wake() {
+  Harness h;
+  h.apply(Document(h.limits));
+  const auto binding = h.scene->binding(0);
+  auto *screen = lv_screen_active();
+  auto *clock = lv_obj_create(lv_layer_top());
+  lv_obj_set_size(clock, lv_pct(100), lv_pct(100));
+  lv_obj_set_style_bg_opa(clock, LV_OPA_COVER, LV_PART_MAIN);
+  auto *time = lv_label_create(clock);
+  lv_label_set_text(time, "12:34");
+  lv_obj_center(time);
+  auto *date = lv_label_create(clock);
+  lv_label_set_text(date, "19 December");
+  lv_obj_align(date, LV_ALIGN_CENTER, 0, 40);
+  int grid_draws = 0, clock_draws = 0;
+  auto count_draw = [](lv_event_t *event) {
+    ++*static_cast<int *>(lv_event_get_user_data(event));
+  };
+  lv_obj_add_event_cb(h.root, count_draw, LV_EVENT_DRAW_MAIN, &grid_draws);
+  lv_obj_add_event_cb(clock, count_draw, LV_EVENT_DRAW_MAIN, &clock_draws);
+  lv_refr_now(nullptr);
+  assert(grid_draws > 0 && clock_draws > 0);
+
+  auto &cover = espcontrol::clock_screen_cover();
+  cover.cover(screen);
+  cover.cover(screen);
+  h.platform.shown = false;
+  h.platform.screen_off = cover.covers(screen);
+  coordinator.report("switch.one", "", "on");
+  h.scene->loop();
+  grid_draws = clock_draws = 0;
+  // A pending full-screen redraw must be replaced by only the clock content.
+  uint32_t pixels = 0;
+  auto count_pixels = [](lv_event_t *e) {
+    auto *area = static_cast<const lv_area_t *>(lv_event_get_param(e));
+    *static_cast<uint32_t *>(lv_event_get_user_data(e)) += lv_area_get_size(area);
+  };
+  auto *display = lv_display_get_default();
+  lv_display_add_event_cb(display, count_pixels, LV_EVENT_FLUSH_START, &pixels);
+  lv_obj_invalidate(clock);
+  cover.invalidate_content(clock);
+  lv_refr_now(nullptr);
+  lv_display_remove_event_cb_with_user_data(display, count_pixels, &pixels);
+  lv_area_t time_area{}, date_area{};
+  lv_obj_get_coords(time, &time_area);
+  lv_obj_get_coords(date, &date_area);
+  assert(pixels >= lv_area_get_size(&time_area) + lv_area_get_size(&date_area));
+  assert(pixels < 480 * 480 / 4);
+  assert(grid_draws == 0 && clock_draws > 0);
+  assert(!h.scene->visible(binding));
+
+  // The clock remains on top while the scene catches up on state changes.
+  h.platform.shown = true;
+  h.platform.screen_off = false;
+  h.scene->loop();
+  assert(h.scene->valid(binding));
+  assert(lv_obj_has_state(h.widgets[0].button, LV_STATE_CHECKED));
+  lv_obj_delete(clock);
+  cover.restore();
+  lv_refr_now(nullptr);
+  assert(grid_draws > 0 && !cover.covers(screen));
+
+  // Never unhide a screen that was already hidden by another owner.
+  espcontrol::lvgl_flags::set<LV_OBJ_FLAG_HIDDEN>(screen, true);
+  cover.cover(screen);
+  cover.restore();
+  assert(espcontrol::lvgl_flags::is_set<LV_OBJ_FLAG_HIDDEN>(screen));
+  espcontrol::lvgl_flags::set<LV_OBJ_FLAG_HIDDEN>(screen, false);
+}
+
 void dimmed_cards_update_with_input_blocked() {
   const auto& limits = DEVICE_UI_PROFILES[8];
   Harness h;
@@ -1273,6 +1356,48 @@ void text_sensor_uses_card_height() {
   assert(lv_obj_get_style_margin_top(widget.label, LV_PART_MAIN) == 0);
 }
 
+template <size_t ProfileIndex>
+void subpage_chevron_appearance() {
+  ProfileHarness<ProfileIndex> h(false, false, nullptr, false, true);
+  const auto &limits = h.limits;
+  const PageViewGeometry geometry{limits.slot_count, limits.grid_columns};
+  h.apply(Document(limits));
+  const auto &regular = h.widgets[0];
+  const auto &folder = h.widgets[1];
+  const auto original_padding = lv_obj_get_style_pad_right(folder.label, LV_PART_MAIN);
+  const auto hidden = [](const PageBasicWidgets &w) {
+    return lv_obj_has_flag(w.subpage_chevron, LV_OBJ_FLAG_HIDDEN);
+  };
+  assert(hidden(regular) && hidden(folder));
+
+  auto theme = h.theme;
+  theme.subpage_chevrons_enabled = true;
+  assert(h.scene->reconfigure(geometry, theme));
+  h.scene->loop();
+  lv_obj_update_layout(h.root);
+  assert(hidden(regular) && !hidden(folder));
+  assert(!lv_obj_has_flag(folder.subpage_chevron, LV_OBJ_FLAG_CLICKABLE));
+  assert(lv_obj_get_style_pad_right(folder.label, LV_PART_MAIN) > original_padding);
+  lv_area_t tile{}, marker{};
+  lv_obj_get_coords(folder.button, &tile);
+  lv_obj_get_coords(folder.subpage_chevron, &marker);
+  assert(marker.x1 > (tile.x1 + tile.x2) / 2 && marker.x2 <= tile.x2);
+  assert(marker.y1 > (tile.y1 + tile.y2) / 2 && marker.y2 <= tile.y2);
+
+  click(folder.button);
+  h.scene->loop();
+  assert(h.scene->active_page() == 1 && hidden(regular) && hidden(folder));
+  assert(h.scene->home());
+  h.scene->loop();
+  assert(!hidden(folder));
+
+  theme.subpage_chevrons_enabled = false;
+  assert(h.scene->reconfigure(geometry, theme));
+  h.scene->loop();
+  assert(hidden(regular) && hidden(folder));
+  assert(lv_obj_get_style_pad_right(folder.label, LV_PART_MAIN) == original_padding);
+}
+
 void appearance_transactions() {
   lv_font_t child_font=lv_font_montserrat_14;
   Document doc(DEVICE_UI_PROFILES[8]);Harness h;h.apply(doc);
@@ -1543,6 +1668,10 @@ void subpage_indicator_presets() {
     h.scene->loop();
     for (unsigned level = 0; level < 2; ++level) {
       auto *button = h.widgets[level].button;
+      auto *icon = h.widgets[level].icon;
+      const bool alarm_panel = std::string_view(example.entity) == "alarm_control_panel.fixture";
+      const std::string initial_icon = lv_label_get_text(icon);
+      if (alarm_panel && level == 0) assert(initial_icon == "X");
       const auto check = [&](const char *state, bool expected) {
         coordinator.report(example.entity, "", state);
         h.scene->loop();
@@ -1554,8 +1683,28 @@ void subpage_indicator_presets() {
         check(active, true);
         check(example.inactive, false);
       }
+      if (alarm_panel) {
+        for (const auto& [state, glyph] : std::array<std::pair<const char*, const char*>, 7>{{
+                 {"disarmed", "Shield Off"}, {"armed_home", "Shield Home"}, {"armed_away", "Shield Lock"},
+                 {"armed_night", "Weather Night"}, {"armed_vacation", "Airplane"},
+                 {"pending", "Alarm"}, {"triggered", "Alarm Light"}}}) {
+          check(state, std::string_view(state) != "disarmed");
+          assert(std::string_view(lv_label_get_text(icon)) == glyph);
+        }
+        check("arming", true);
+        coordinator.report(example.entity, "arm_mode", "home");
+        h.scene->loop();
+        assert(std::string_view(lv_label_get_text(icon)) == "Shield Home");
+        coordinator.report(example.entity, "arm_mode", "night");
+        h.scene->loop();
+        assert(std::string_view(lv_label_get_text(icon)) == "Weather Night");
+      }
       check(*example.active_states.begin(), true);
       check("unavailable", false);
+      if (alarm_panel)
+        assert(std::string_view(lv_label_get_text(icon)) == "Alarm");
+      else if (std::string_view(example.entity) == "input_boolean.legacy")
+        assert(std::string_view(lv_label_get_text(icon)) == initial_icon);
       click(button);
       h.scene->loop();
       assert(h.scene->active_page() == level + 1);
@@ -2531,6 +2680,9 @@ int main(int argc,char** argv) {
     local_relay_input_during_ha_outage<7>();  // Waveshare P4-86
     local_relay_input_during_ha_outage<8>();  // Guition 4848S040
     subpage_indicator_presets();
+    subpage_chevron_appearance<0>();  // 7-inch Guition
+    subpage_chevron_appearance<7>();  // 4-inch P4-86
+    subpage_chevron_appearance<8>();  // 4-inch S3
     rainfall_forecast_reading();
     subpage_card_modes<0>();
     subpage_card_modes<2>();
@@ -2568,6 +2720,7 @@ int main(int argc,char** argv) {
   } else {
     buffered_grid_taps<8>();
     switch_press_routing();
+    clock_covers_dashboard_until_wake();
     dimmed_cards_update_with_input_blocked();
     text_sensor_uses_card_height();
     hidden_state_does_not_redraw_home<8>();
